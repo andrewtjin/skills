@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__ · transcripts</title>
+<!-- Local viewer, never published. An overview whose counts are
+     clickable, then a browser with filter chips, a list and a reader. Everything it shows comes from the data block
+     below (fields, tags, grids, stars), so the same page serves any set of transcripts. The text sits in the folder
+     named in the data, in .js files loaded on demand through <script> tags, because fetch() is blocked on file://.
+     Built by scripts/build_transcripts.py of the /transcripts skill. -->
+<style>
+/* Colour follows the dataviz skill. One hue throughout. --s1 is the single series colour for bars. --h1..--h5 is the
+   five-step heat ramp for grid cells (more is darker in light mode, brighter in dark mode), with --t1..--t5 the
+   label ink that keeps at least 4.5:1 on each step. Both ramps and both --s1 values pass the skill's
+   validate_palette.js (--ordinal for the ramps) against --surf; re-run it if you change any of them. */
+:root{--bg:#f9f9f7;--card:#fcfcfb;--surf:#fcfcfb;--fg:#0b0b0b;--ink2:#52514e;--muted:#6b6a65;--ink3:#898781;--line:#e1e0d9;
+  --code:#f3f2ee;--accent:#1c5cab;--sel:#e3eefc;--s1:#2a78d6;--base:#898781;
+  --h1:#86b6ef;--h2:#669fe6;--h3:#4a88d9;--h4:#3070c4;--h5:#1c5cab;--t1:#0b0b0b;--t2:#0b0b0b;--t3:#0b0b0b;--t4:#fff;--t5:#fff;
+  --hl:#fbd0bd;--hlu:#d95926}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0d0d;--card:#1a1a19;--surf:#1a1a19;--fg:#f0efec;--ink2:#c3c2b7;--muted:#a3a299;--ink3:#898781;
+  --line:#2c2c2a;--code:#232322;--accent:#86b6ef;--sel:#1d2b3f;--s1:#3987e5;--base:#898781;
+  --h1:#2a517f;--h2:#2f63a0;--h3:#3577c2;--h4:#5f9be3;--h5:#9ec5f4;--t1:#fff;--t2:#fff;--t3:#fff;--t4:#0b0b0b;--t5:#0b0b0b;
+  --hl:#6e2a10;--hlu:#d95926}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--accent)}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink2);font-weight:600;font-size:13px}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+details.fn{margin:6px 0 0;font-size:13px;color:var(--muted)}
+details.fn summary{cursor:pointer}
+details.fn p{max-width:80ch;margin:6px 0}
+#tip{position:fixed;pointer-events:none;background:var(--fg);color:var(--bg);padding:5px 9px;border-radius:5px;font-size:12.5px;display:none;z-index:5;max-width:340px}
+/* overview */
+.ov{max-width:1080px;margin:0 auto;padding:22px 20px 60px}
+.ov h1{font-size:22px;margin:0 0 2px;word-break:break-word}
+.ov h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);margin:30px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.ov .lede{margin:6px 0;max-width:80ch;color:var(--ink2)}
+.btn{border:1px solid var(--accent);background:var(--accent);color:var(--bg);border-radius:6px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--accent)}
+table.stars td{font-size:14px}
+table.stars tr[data-id]{cursor:pointer}
+table.stars tr[data-id]:hover td,table.stars tr[data-id]:focus td{background:var(--sel);outline:0}
+table.stars td.k{font-weight:600;width:34%}
+q.sl{display:block;margin:0 0 4px;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--hl);box-shadow:inset 0 -2px 0 var(--hlu);border-radius:2px;padding:1px 3px}
+.gridwrap{overflow-x:auto}
+table.grid{border-collapse:separate;border-spacing:2px;font-size:13px;margin:0;min-width:520px}
+table.grid th{border:0;font-weight:600;color:var(--ink2);font-size:12px;padding:4px 6px;text-align:center}
+table.grid th.rh{text-align:left;width:24%;font-weight:500;color:var(--fg);position:sticky;left:0;background:var(--bg)}
+table.grid th.gh{text-align:left;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding-top:10px}
+table.grid td{border:0;border-radius:4px;text-align:center;padding:4px 4px;font-variant-numeric:tabular-nums;color:var(--fg)}
+table.grid td.cell{cursor:pointer}
+table.grid td.h1{background:var(--h1);color:var(--t1)}
+table.grid td.h2{background:var(--h2);color:var(--t2)}
+table.grid td.h3{background:var(--h3);color:var(--t3)}
+table.grid td.h4{background:var(--h4);color:var(--t4)}
+table.grid td.h5{background:var(--h5);color:var(--t5)}
+table.grid td.cell:hover,table.grid td.cell:focus{outline:2px solid var(--fg)}
+table.grid td.cell.zero{background:var(--surf);color:var(--muted);cursor:default}
+table.grid td.cell.zero:hover{outline:0}
+table.grid td.tot{color:var(--ink2);background:transparent}
+table.grid td small{display:block;font-size:11px;color:inherit}
+.scale{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin:8px 0 0}
+.scale i{display:inline-block;width:16px;height:10px;border-radius:2px;margin-right:5px}
+/* meter list: one row per name, bars on a shared baseline, the figure beside each */
+.meters{max-width:780px}
+.mrow{display:grid;grid-template-columns:minmax(120px,28%) 1fr 118px;gap:12px;align-items:center;width:100%;border:0;background:none;
+  color:var(--fg);font:inherit;font-size:13px;text-align:left;padding:3px 6px;border-radius:4px;cursor:pointer}
+.mrow:hover,.mrow:focus{background:var(--sel);outline:0}
+.mrow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow .trk{display:block;height:10px;border-radius:0 4px 4px 0;background:color-mix(in srgb,var(--s1) 14%,var(--surf))}
+.mrow .fill{display:block;height:100%;border-radius:0 4px 4px 0;background:var(--s1)}
+.mrow.base .nm{color:var(--ink2)}
+.mrow.base .trk{background:color-mix(in srgb,var(--base) 18%,var(--surf))}
+.mrow.base .fill{background:var(--base)}
+.mrow .fig{font-variant-numeric:tabular-nums;white-space:nowrap}
+.mrow .fig span{color:var(--muted)}
+.flags td,.flags th{vertical-align:middle}
+/* Every bar starts at the left edge of its track, so all bars share one baseline and both ends of the scale show. */
+.flags td.b{width:26%;min-width:90px}
+.flags .trk{display:block;height:10px;border-radius:0 4px 4px 0;background:color-mix(in srgb,var(--s1) 14%,var(--surf))}
+.flags .fill{display:block;height:100%;min-width:2px;border-radius:0 4px 4px 0;background:var(--s1)}
+.flags td.n,.flags th.n{white-space:nowrap;width:1%}
+.flags a{cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);color:var(--fg)}
+.flags td.g{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em;font-weight:600;padding-top:12px}
+.flags .def{color:var(--muted);font-size:12.5px}
+/* browser */
+.panes{padding:0 16px 40px}
+.left{padding-top:14px}
+.backl{font-size:13px;display:inline-block;margin-bottom:4px}
+.left h1{font-size:20px;margin:0 0 2px;word-break:break-word}
+.chipgroups{display:grid;gap:4px;margin:8px 0}
+.cg{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+details.cg{display:block}
+details.cg>summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;padding:3px 0}
+details.cg>summary::-webkit-details-marker{display:none}
+details.cg>summary::before{content:"\25B8";font-size:11px;color:var(--muted);width:9px;flex:none}
+details.cg[open]>summary::before{content:"\25BE"}
+details.cg .gl{min-width:0;width:auto}
+.cg .gc{font-size:12px;color:var(--muted)}
+.cg .gc b{color:var(--accent);font-weight:600}
+.cgb{display:flex;flex-wrap:wrap;gap:4px;margin:1px 0 6px 15px}
+.cg .gl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);min-width:76px}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:2px 9px;font-size:12.5px;cursor:pointer;font-family:inherit}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.chip.zero{color:var(--muted);border-style:dashed}
+.chip .c{opacity:.75;margin-left:4px;font-variant-numeric:tabular-nums}
+.catdef{font-size:13px;color:var(--muted);margin:2px 0 6px;min-height:1em}
+.tb-search{display:flex;gap:6px;align-items:center;margin:4px 0 8px;flex-wrap:wrap}
+.tb-search input,.tb-search select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);font:inherit;font-size:13px;max-width:100%}
+.tb-search input{flex:1 1 140px;min-width:0}
+#count{font-size:12px}
+.tb-list{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.tb-list table{font-size:13px;margin:0}
+.tb-list th{position:sticky;top:0;background:var(--card);z-index:1;padding:5px 7px}
+.tb-list td{white-space:nowrap;padding:5px 7px}
+.tb-list tr{cursor:pointer}
+.tb-list tbody tr:hover td{background:var(--sel)}
+.tb-list tr.on td{background:var(--sel);font-weight:600}
+.tb-list td.p{max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.tb-list tr.sp td{padding:0;border:0}
+.reader{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:14px 16px;margin:14px 0;min-width:0}
+.rd-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.rd-tags{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.rd-nav{white-space:nowrap}
+.rd-nav button,.sib{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;background:var(--sel);color:var(--accent);border:0;cursor:pointer;font-family:inherit}
+.why{background:var(--sel);border-radius:6px;padding:8px 10px;margin:10px 0 4px;font-size:14px}
+/* Passages a model reader marked for the highlight topic: a tint under the page's own ink, plus an underline so the
+   mark does not rest on the tint alone. --hlu passes validate_palette.js against --code (3.5:1 light, 4.1:1 dark);
+   ink on --hl is 13.9:1 light and 9.1:1 dark. Each passage is also listed in words above the text. */
+mark.hl{background:var(--hl);color:inherit;border-radius:2px;padding:0 1px;box-shadow:inset 0 -2px 0 var(--hlu)}
+ul.hlq{margin:4px 0 8px;padding-left:20px;font-size:14px;overflow-wrap:anywhere}
+#ov-hl{overflow-wrap:anywhere}
+ul.hlq li{margin:3px 0}
+ul.hlq .w{color:var(--ink2)}
+.meta{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px 12px;margin:10px 0;font-size:13px}
+.meta div span{display:block;color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.meta b{font-variant-numeric:tabular-nums;word-break:break-word}
+.box{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:6px 0;white-space:pre-wrap;word-break:break-word;font-size:14px}
+.sbs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px;align-items:start}
+.lbl{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-top:12px}
+.sibs{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.sib{padding:2px 7px;font-size:12px;font-variant-numeric:tabular-nums}
+.sib.me{outline:2px solid var(--accent)}
+details.tx{margin:8px 0;border:1px solid var(--line);border-radius:6px}
+details.tx summary{cursor:pointer;padding:6px 10px;font-weight:600;font-size:13px;color:var(--accent)}
+details.tx pre{margin:0;padding:10px 12px;white-space:pre-wrap;word-break:break-word;font:12.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;max-height:60vh;overflow:auto;background:var(--code);border-top:1px solid var(--line)}
+@media (min-width:1100px){
+.panes{display:grid;grid-template-columns:560px minmax(0,1fr);gap:20px;align-items:start;padding:0 20px}
+.left{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:14px 6px 12px 0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.left>*{flex-shrink:0}
+.left .tb-list{flex:1 1 auto;max-height:none;min-height:260px}
+.reader{margin:18px 0 40px}
+}
+@media (max-width:640px){.sbs{grid-template-columns:minmax(0,1fr)}.tb-list td.p{max-width:110px}.cg .gl{min-width:0;width:100%}.flags td.b{width:22%;min-width:56px}table.stars td.k{width:auto;overflow-wrap:anywhere}table.grid th{padding:4px 2px}
+.mrow{grid-template-columns:1fr auto;gap:2px 12px}.mrow .trk{grid-column:1/-1;grid-row:2}}
+</style>
+</head>
+<body>
+<div id="overview" class="ov">
+<h1 id="ov-title"></h1>
+<p class="lede" id="ov-lede"></p>
+<p class="lede" id="ov-hl" hidden></p>
+<p><button class="btn" id="browse-all" type="button"></button> <button class="btn ghost" id="browse-star" type="button" hidden></button>
+<button class="btn ghost" id="browse-hl" type="button" hidden></button></p>
+<div id="ov-stars"></div>
+<div id="ov-charts"></div>
+<div id="ov-grids"></div>
+<div id="ov-flags"></div>
+<details class="fn" style="margin-top:28px" id="ov-method-box"><summary>How these were produced and scored</summary><p id="ov-method"></p></details>
+</div>
+
+<div id="browse" hidden>
+<div class="panes">
+<div class="left">
+<a class="backl" id="to-overview" href="#overview">← Overview</a>
+<h1 id="br-title"></h1>
+<div class="chipgroups" id="chips" role="toolbar" aria-label="Filter by category"></div>
+<div class="catdef" id="catdef"></div>
+<div class="tb-search"><span id="sels" style="display:contents"></span>
+<input id="q" type="search" placeholder="Search" aria-label="Search the list">
+<span class="muted" id="count"></span>
+</div>
+<div class="tb-list"><table><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table></div>
+</div>
+<div class="reader" id="reader"></div>
+</div>
+</div>
+<div id="tip"></div>
+<script id="data" type="application/json">/*DATA*/null</script>
+<script>
+(function () {
+  var D = JSON.parse(document.getElementById("data").textContent);
+  var F = D.fields, CATS = D.cats, CK = CATS.map(function (c) { return c.k; }), UNIT = D.unit;
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function n0(n) { return Number(n).toLocaleString("en-US"); }
+  // Shares print as whole percents, with one decimal under 10%, and never as 0% or 100% unless they are exactly that.
+  function pct(x) {
+    if (x > 0 && x < 0.0005) return "<0.1%";
+    if (x < 1 && x >= 0.995) return ">99%";
+    return (100 * x).toFixed(x > 0 && x < 0.1 ? 1 : 0) + "%";
+  }
+  function printed(x) { return x < 0.1 ? Math.round(x * 1000) / 1000 : Math.round(x * 100) / 100; }  // the share as pct() rounds it
+  var R = D.rows.map(function (a, i) { return { i: i, id: a[0], c: a[1], tags: a[2].map(function (j) { return CK[j]; }), pre: a[3], n: a[4], sib: a[5] }; });
+  // A cell holds the index of the value a field shows; a number field holds [index of its band, exact value].
+  function vi(r, f) { var x = r.c[f]; return x instanceof Array ? x[0] : x; }
+  function vt(r, f) { var x = r.c[f]; return x instanceof Array ? (x[1] == null ? "—" : String(x[1])) : F[f].values[x]; }
+  // Ids, tag keys and field values can be any text, including names every plain object inherits ("toString",
+  // "constructor"), so the lookups keyed by them have no prototype.
+  var byId = Object.create(null), sibs = Object.create(null), CNT = Object.create(null), STARS = Object.assign(Object.create(null), D.stars);
+  R.forEach(function (r) {
+    byId[r.id] = r;
+    if (r.sib) (sibs[r.sib] = sibs[r.sib] || []).push(r);
+    r.tags.forEach(function (t) { CNT[t] = (CNT[t] || 0) + 1; });
+  });
+  function cat(k) { return CATS[CK.indexOf(k)]; }
+  function has(r, k) { return r.tags.indexOf(k) >= 0; }
+  function primary(r) {  // a transcript's own category: its rarest tag
+    var best = "all";
+    r.tags.forEach(function (t) { if (best === "all" || CNT[t] < CNT[best]) best = t; });
+    return best;
+  }
+  function label(r) { return r.id + D.list.map(function (f) { return " · " + vt(r, f); }).join(""); }
+  var hay = [];
+  function haystack(r) {
+    if (hay[r.i] == null) hay[r.i] = (r.id + " " + r.pre + " " + F.map(function (f, fi) { return vt(r, fi); }).join(" ")).toLowerCase();
+    return hay[r.i];
+  }
+  var ov = document.getElementById("overview"), br = document.getElementById("browse"), tip = document.getElementById("tip");
+  function view(v) { ov.hidden = v !== "overview"; br.hidden = v === "overview"; tip.style.display = "none"; }
+  function showTip(e, text) { tip.textContent = text; tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 12, innerWidth - 350) + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+
+  // ================= overview =================
+  document.title = D.title + " · transcripts";
+  document.getElementById("ov-title").textContent = D.title;
+  document.getElementById("ov-lede").textContent = D.lede;
+  document.getElementById("ov-method").textContent = D.method;
+  document.getElementById("ov-method-box").hidden = !D.method;
+  document.getElementById("browse-all").textContent = "Browse all " + n0(R.length) + " " + UNIT + "s →";
+  // Stars are listed in the order stars.json gives them, so its author ranks them; a star's line is its most telling
+  // passage, copied from the text, and it sits on top of the sentence.
+  var LINES = Object.assign(Object.create(null), D.starLines);
+  var starred = D.starOrder.map(function (id) { return byId[id]; });
+  if (starred.length) {
+    var sb = document.getElementById("browse-star"), anyLine = starred.some(function (r) { return LINES[r.id]; });
+    sb.hidden = false; sb.textContent = "Read the " + n0(starred.length) + " starred →";
+    document.getElementById("ov-stars").innerHTML = "<h2>Starred: read these first</h2>" +
+      '<p class="lede">' + (D.starsHow ? esc(D.starsHow) : "Chosen by reading: typical examples of what the counts below show, plus the cases most worth a look.") +
+      (anyLine ? (D.starsHow ? " Each opens with a line copied from its text." : " Each opens with its most telling line, copied from the text, and the list runs from the strongest example down.") : "") + " Click one to open it.</p>" +
+      '<table class="stars"><tr><th>' + esc(UNIT) + "</th><th>" + (anyLine ? (D.starsHow ? "A line copied from it, and why it is starred" : "Its most telling line, and why it is starred") : "Why it is starred") + "</th></tr>" + starred.map(function (r) {
+        return '<tr data-id="' + esc(r.id) + '" tabindex="0"><td class="k">★ ' + esc(label(r)) + "</td><td>" +
+          (LINES[r.id] ? '<q class="sl">' + esc(LINES[r.id]) + "</q>" : "") + esc(STARS[r.id]) + "</td></tr>"; }).join("") + "</table>";
+  }
+  if (D.hl) {  // passages a model reader marked for one topic, after reading only the text
+    var H = D.hl, hb = document.getElementById("browse-hl"), ho = document.getElementById("ov-hl");
+    ho.hidden = false;
+    // H.how replaces the sentence on who read what, for marks that did not come from one reader of each whole transcript.
+    ho.textContent = "Passages relevant to “" + H.topic + "” are highlighted. " + (H.how ? H.how + " Marked: passages in " + n0(H.marked) + " of " + n0(R.length) + " " + UNIT + "s" :
+      "A " + (H.model || "model") + " reader that saw only the text, with no scores, labels or notes, read " + n0(H.read) + " of " + n0(R.length) + " " + UNIT + "s and marked passages in " + n0(H.marked)) +
+      ". Passages marked in the text, wherever their words appear: " + n0(H.found) +
+      (H.lost ? ". Quoted by the reader but not found word for word, so listed without a mark: " + n0(H.lost) + "." : ".") +
+      (H.ruled ? " A " + (H.how ? "" : "second ") + "reader ruled out " + n0(H.ruled) + " more passages as not the topic after all. They are listed above the text without a mark." : "");
+    if (H.marked) { hb.hidden = false; hb.textContent = "Read the " + n0(H.marked) + " with marked passages →"; }
+  }
+  function inWhere(r, w) { return w.every(function (x) { return vi(r, x[0]) === x[1]; }); }
+  // Meter lists: for each row, the share of its transcripts that carry one tag, largest first. The comparison
+  // group, if the spec names one, is drawn in grey among them so it is plain who sits above and below it.
+  document.getElementById("ov-charts").innerHTML = (D.charts || []).map(function (c, ci) {
+    var rf = F[c.rows], tag = CATS[c.tag], n = {}, k = {}, rows = [];
+    R.forEach(function (r) {
+      if (!inWhere(r, c.where)) return;
+      var a = vi(r, c.rows); n[a] = (n[a] || 0) + 1; if (has(r, tag.k)) k[a] = (k[a] || 0) + 1;
+    });
+    rf.values.forEach(function (name, a) { if (n[a]) rows.push({ a: a, name: name, n: n[a], k: k[a] || 0 }); });
+    if (c.base) {
+      var bn = 0, bk = 0;
+      R.forEach(function (r) { if (inWhere(r, c.base.where)) { bn++; if (has(r, tag.k)) bk++; } });
+      if (bn) rows.push({ base: true, name: c.base.name + " (comparison)", n: bn, k: bk });
+    }
+    if (c.order !== "rows") rows.sort(function (x, y) { return y.k / y.n - x.k / x.n || y.n - x.n; });
+    return "<h2>" + esc(c.title || tag.name + " by " + rf.name.toLowerCase()) + '</h2><div class="meters">' + rows.map(function (m) {
+      var s = m.k / m.n;
+      return '<button type="button" class="mrow' + (m.base ? " base" : "") + '" data-ch="' + ci + '"' + (m.base ? "" : ' data-a="' + m.a + '"') +
+        ' data-tip="' + esc(m.name + ": " + n0(m.k) + " of " + n0(m.n) + " " + UNIT + "s, " + pct(s)) + '"><span class="nm">' + esc(m.name) + "</span>" +
+        '<span class="trk"><span class="fill" style="width:' + (100 * s).toFixed(1) + '%"></span></span>' +
+        '<span class="fig">' + pct(s) + " <span>" + n0(m.k) + " of " + n0(m.n) + "</span></span></button>";
+    }).join("") + '</div><details class="fn" open><summary>Notes</summary><p>' + esc(c.note ? c.note + " " : "") + "Each bar is the share of that row's " + esc(UNIT) +
+      "s flagged “" + esc(tag.name) + "”" + (tag.def ? ": " + esc(tag.def) : ".") + (c.order === "rows" ? " Rows run in the order of " + esc(rf.name.toLowerCase()) + "." : " Rows run from the largest share to the smallest.") +
+      (c.base ? " The row marked \u201ccomparison\u201d, drawn in grey, is the group the others are compared with." : "") + " Click a row to read those " + esc(UNIT) + "s.</p></details>";
+  }).join("");
+  // Heat steps for grid cells: the share of the row, in five bands that widen as they rise.
+  var STEPS = [0.05, 0.15, 0.35, 0.65], STEP_NAMES = ["5% or less", "over 5% to 15%", "over 15% to 35%", "over 35% to 65%", "over 65%"];
+  function heatStep(share) { for (var i = 0; i < STEPS.length; i++) if (share <= STEPS[i]) return i + 1; return 5; }
+  var scaleHtml = '<div class="scale" aria-label="Shading scale"><span>Share of the row:</span>' + STEP_NAMES.map(function (s, i) {
+    return '<span><i style="background:var(--h' + (i + 1) + ')"></i>' + s + "</span>"; }).join("") + "</div>";
+  document.getElementById("ov-grids").innerHTML = D.grids.map(function (g, gi) {
+    var rf = F[g.rows], cf = F[g.cols], counts = {}, rowN = {}, total = 0;
+    R.forEach(function (r) {
+      if (!inWhere(r, g.where)) return;
+      var a = vi(r, g.rows), b = vi(r, g.cols);
+      counts[a + "," + b] = (counts[a + "," + b] || 0) + 1; rowN[a] = (rowN[a] || 0) + 1; total++;
+    });
+    var cols = cf.values.map(function (_, j) { return j; });  // every value, also empty ones, so grids on one field line up
+    var rows = rf.values.map(function (_, a) { return a; }).filter(function (a) { return rowN[a]; });
+    if (rf.groups) {  // keep each group's rows together, groups in the order they first appear
+      var seen = []; rows.forEach(function (a) { if (seen.indexOf(rf.groups[a]) < 0) seen.push(rf.groups[a]); });
+      rows = rows.map(function (a, k) { return [seen.indexOf(rf.groups[a]), k, a]; }).sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; }).map(function (x) { return x[2]; });
+    }
+    // equal shares that a long header word can widen: a fixed layout lets such a word run into the next column
+    var cw = ' style="width:' + (76 / (cols.length + 1)).toFixed(2) + '%"';
+    var h = '<tr><th class="rh">' + esc(rf.name) + "</th>" + cols.map(function (j) { return "<th" + cw + ">" + esc(cf.values[j]) + "</th>"; }).join("") + "<th" + cw + ">All</th></tr>", last = null;
+    rows.forEach(function (a) {
+      if (rf.groups && rf.groups[a] !== last) { last = rf.groups[a]; h += '<tr><th class="gh" colspan="' + (cols.length + 2) + '">' + esc(last || "Other") + "</th></tr>"; }
+      h += '<tr><th class="rh">' + esc(rf.values[a]) + "</th>";
+      cols.forEach(function (j) {
+        var n = counts[a + "," + j] || 0;
+        h += '<td class="cell' + (n ? " h" + heatStep(printed(n / rowN[a])) : " zero") + '"' + (n ? ' tabindex="0"' : "") + ' data-g="' + gi + '" data-a="' + a + '" data-b="' + j + '" data-tip="' +
+          esc(rf.values[a] + ", " + cf.name.toLowerCase() + " " + cf.values[j] + ": " + n0(n) + " of " + n0(rowN[a])) + '">' + n0(n) + (n ? "<small>" + pct(n / rowN[a]) + "</small>" : "") + "</td>";
+      });
+      h += '<td class="tot">' + n0(rowN[a]) + "</td></tr>";
+    });
+    return "<h2>" + esc(g.title || rf.name + " by " + cf.name.toLowerCase()) + '</h2><div class="gridwrap"><table class="grid">' + h + "</table></div>" + scaleHtml +
+      '<details class="fn" open><summary>Notes</summary><p>' + esc(g.note ? g.note + " " : "") + "Each of these " + n0(total) + " " + esc(UNIT) + "s sits in exactly one cell. The small number is the share of its row, and the shading follows that share in the five steps shown. Click a count to read those " + esc(UNIT) + "s.</p></details>";
+  }).join("");
+  (function flags() {
+    if (!CATS.length) return;
+    var h = "", groups = [];
+    CATS.forEach(function (c) { if (groups.indexOf(c.group) < 0) groups.push(c.group); });
+    groups.forEach(function (g) {
+      h += '<tr><td class="g" colspan="3">' + esc(g) + "</td></tr>";
+      CATS.filter(function (c) { return c.group === g; }).forEach(function (c) {
+        var n = CNT[c.k] || 0, st = n / (R.length || 1);
+        // The fill's width is the share itself (no rescaling), measured along a track that stands for all of them.
+        h += "<tr><td><b>" + esc(c.name) + '</b><div class="def">' + esc(c.def) + '</div></td><td class="b"><span class="trk" data-k="' + c.k + '">' +
+          (n ? '<span class="fill" style="width:' + (100 * st).toFixed(2) + '%"></span>' : "") + '</span></td><td class="n">' +
+          (n ? '<a data-cat="' + c.k + '" tabindex="0">' + n0(n) + "</a>" : "0") + ' <span class="muted">' + pct(st) + "</span></td></tr>";
+      });
+    });
+    document.getElementById("ov-flags").innerHTML = '<h2>Flags</h2><table class="flags"><tr><th>Flag</th><th>Share of all ' + n0(R.length) + " " + esc(UNIT) + 's</th><th class="n">' + esc(UNIT) + "s</th></tr>" + h + "</table>";
+  })();
+  function ovOpen(c) {
+    if (!c || c.classList.contains("zero")) return;
+    if (c.hasAttribute("data-id")) { openFiltered({ cat: "starred" }, byId[c.getAttribute("data-id")]); return; }
+    if (c.hasAttribute("data-cat")) { openFiltered({ cat: c.getAttribute("data-cat") }); return; }
+    var s = {};
+    if (c.hasAttribute("data-ch")) {  // a row of a meter list: its row value (or the comparison group) and the tag
+      var ch = D.charts[+c.getAttribute("data-ch")], base = !c.hasAttribute("data-a");
+      (base ? ch.base.where : ch.where).forEach(function (w) { s[w[0]] = w[1]; });
+      if (!base) s[ch.rows] = +c.getAttribute("data-a");
+      openFiltered({ cat: CATS[ch.tag].k, sel: s });
+      return;
+    }
+    var g = D.grids[+c.getAttribute("data-g")];
+    g.where.forEach(function (w) { s[w[0]] = w[1]; });
+    s[g.rows] = +c.getAttribute("data-a"); s[g.cols] = +c.getAttribute("data-b");
+    openFiltered({ sel: s });
+  }
+  var OPENS = "td.cell, a[data-cat], tr[data-id], .mrow";
+  ov.addEventListener("click", function (e) { ovOpen(e.target.closest(OPENS)); });
+  ov.addEventListener("keydown", function (e) {
+    var c = e.target.closest(OPENS);
+    if (c && c.tagName !== "BUTTON" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ovOpen(c); }  // a button already clicks on Enter
+  });
+  // The same words on hover and on keyboard focus, so nothing is readable by mouse alone.
+  ov.addEventListener("pointermove", function (e) { var c = e.target.closest ? e.target.closest("[data-tip]") : null; if (c) showTip(e, c.getAttribute("data-tip")); else tip.style.display = "none"; });
+  ov.addEventListener("pointerleave", function () { tip.style.display = "none"; });
+  ov.addEventListener("focusin", function (e) {
+    var c = e.target.closest("[data-tip]"); if (!c) return;
+    var b = c.getBoundingClientRect(); showTip({ clientX: b.left + 16, clientY: b.bottom - 10 }, c.getAttribute("data-tip"));
+  });
+  ov.addEventListener("focusout", function () { tip.style.display = "none"; });
+  document.getElementById("browse-all").addEventListener("click", function () { openFiltered({}); });
+  document.getElementById("browse-star").addEventListener("click", function () { openFiltered({ cat: "starred" }); });
+  document.getElementById("browse-hl").addEventListener("click", function () { openFiltered({ cat: "highlighted" }); });
+
+  // ================= browser =================
+  document.getElementById("br-title").textContent = D.title;
+  // ---- text files: <script> injection, since fetch() is blocked on file:// ----
+  var shards = {}, waiting = {}, order = [];
+  window.txShard = function (k, arr) {
+    shards[k] = arr; order.push(k);
+    if (order.length > 200) delete shards[order.shift()];
+    (waiting[k] || []).forEach(function (fn) { fn(); }); delete waiting[k];
+  };
+  function withText(r, cb) {  // cb([note, [[role, text], ...]]) or cb(null, path) when the file cannot be loaded
+    var k = Math.floor(r.i / D.chunk), j = r.i % D.chunk, src = encodeURIComponent(D.dir) + "/s" + k + ".js";
+    if (shards[k]) return cb(shards[k][j]);
+    var first = !waiting[k];
+    (waiting[k] = waiting[k] || []).push(function (failed) { if (failed) cb(null, src); else cb(shards[k][j]); });
+    if (!first) return;
+    var el = document.createElement("script");
+    el.src = src;
+    el.onerror = function () { var w = waiting[k] || []; delete waiting[k]; w.forEach(function (fn) { fn(true); }); };
+    el.onload = function () { el.remove(); };
+    document.head.appendChild(el);
+  }
+  function noop() {}
+
+  var filt = "all", sel = {}, q = "", list = [], cur = null;
+  var chips = document.getElementById("chips"), rowsEl = document.getElementById("rows"), reader = document.getElementById("reader");
+  var box = rowsEl.closest(".tb-list"), selBox = document.getElementById("sels"), NCOL = 3 + D.list.length;
+  document.getElementById("head").innerHTML = "<th>" + esc(UNIT) + '</th><th title="Starred">★</th>' + D.list.map(function (f) { return "<th>" + esc(F[f].name) + "</th>"; }).join("") + "<th>" + esc(D.previewName) + "</th>";
+  // Each option names its field, so a set filter still says what it filters (two label fields can share "Lie").
+  F.forEach(function (f, fi) {  // one drop-down per field that has a usable number of values
+    if (!f.filter) return;
+    var opts = '<option value="all">Any ' + esc(f.name.toLowerCase()) + "</option>", gs = [];
+    if (f.groups) {
+      f.groups.forEach(function (g) { if (gs.indexOf(g) < 0) gs.push(g); });
+      gs.forEach(function (g) { opts += '<optgroup label="' + esc(g || "Other") + '">' + f.values.map(function (v, i) { return f.groups[i] === g ? '<option value="' + i + '">' + esc(f.name + ": " + v) + "</option>" : ""; }).join("") + "</optgroup>"; });
+    } else opts += f.values.map(function (v, i) { return '<option value="' + i + '">' + esc(f.name + ": " + v) + "</option>"; }).join("");
+    selBox.insertAdjacentHTML("beforeend", '<select data-f="' + fi + '" aria-label="' + esc(f.name) + '">' + opts + "</select>");
+  });
+  function syncSelects() { [].forEach.call(selBox.querySelectorAll("select"), function (s) { var v = sel[s.getAttribute("data-f")]; s.value = v == null ? "all" : String(v); }); }
+  selBox.addEventListener("change", function (e) {
+    var s = e.target.closest("select"); if (!s) return;
+    if (s.value === "all") delete sel[s.getAttribute("data-f")]; else sel[s.getAttribute("data-f")] = +s.value;
+    refresh(true);
+  });
+  function passes(r, ignoreCat) {
+    if (!ignoreCat && filt !== "all" && !has(r, filt)) return false;
+    for (var f in sel) if (vi(r, +f) !== sel[f]) return false;
+    return !q || haystack(r).indexOf(q) >= 0;
+  }
+  function recompute() {
+    list = R.filter(function (r) { return passes(r, false); });
+    // The starred list runs in the author's order, strongest first, as the overview does.
+    if (filt === "starred") list.sort(function (a, b) { return D.starOrder.indexOf(a.id) - D.starOrder.indexOf(b.id); });
+    box.scrollTop = 0;
+  }
+  var MANY = 30, openG = {}, lastFilt = null;  // openG: the dropdowns the reader opened or closed, kept across redraws
+  function drawChips() {
+    var counts = Object.create(null), all = 0;
+    R.forEach(function (r) { if (!passes(r, true)) return; all++; r.tags.forEach(function (t) { counts[t] = (counts[t] || 0) + 1; }); });
+    var groups = [], html = '<div class="cg"><span class="gl"></span><button class="chip" data-c="all" aria-pressed="' + (filt === "all") + '">All<span class="c">' + n0(all) + "</span></button></div>";
+    CATS.forEach(function (c) { if (groups.indexOf(c.group) < 0) groups.push(c.group); });
+    // Past MANY labels each group is a dropdown, closed until opened; the group holding the open filter is opened for it.
+    var fc = filt !== lastFilt && filt !== "all" && cat(filt);
+    lastFilt = filt;
+    if (fc && fc.group) openG[fc.group] = true;
+    var many = CATS.length > MANY;
+    groups.forEach(function (g) {
+      var hc = "", cs = CATS.filter(function (c) { return c.group === g; });
+      var btns = cs.map(function (c) {
+        var n = counts[c.k] || 0;
+        return '<button class="chip' + hc + (n ? "" : " zero") + '" data-c="' + c.k + '" title="' + esc(c.def) + '" aria-pressed="' + (filt === c.k) + '">' + esc(c.name) + '<span class="c">' + n0(n) + "</span></button>";
+      }).join("");
+      if (!many) { html += '<div class="cg' + hc + '"><span class="gl">' + esc(g) + "</span>" + btns + "</div>"; return; }
+      var on = cs.some(function (c) { return c.k === filt; }), open = openG[g] != null ? openG[g] : !!hc;
+      html += '<details class="cg' + hc + '" data-g="' + esc(g) + '"' + (open ? " open" : "") + '><summary><span class="gl">' + esc(g) + '</span><span class="gc">' + cs.length + (cs.length === 1 ? " label" : " labels") +
+        (on ? " · <b>" + esc(cat(filt).name) + "</b>" : "") + '</span></summary><div class="cgb">' + btns + "</div></details>";
+    });
+    chips.innerHTML = html;
+    document.getElementById("catdef").textContent = filt === "all" ? "" : cat(filt).def;
+  }
+  // ---- the list: only the rows in view are in the DOM ----
+  var pitch = 0, raf = 0;
+  function rowHtml(r) {
+    return '<tr data-i="' + r.i + '" tabindex="0"' + (cur === r ? ' class="on"' : "") + '><td class="k">' + esc(r.id) + "</td><td>" + (STARS[r.id] ? "★" : "") + "</td>" +
+      D.list.map(function (f) { return "<td>" + esc(vt(r, f)) + "</td>"; }).join("") + '<td class="p">' + esc(r.pre) + "</td></tr>";
+  }
+  function spacer(h) { return h > 0 ? '<tr class="sp" style="height:' + h + 'px"><td colspan="' + NCOL + '"></td></tr>' : ""; }
+  function drawRows() {
+    document.getElementById("count").textContent = n0(list.length) + " of " + n0(R.length);
+    if (!list.length) { rowsEl.innerHTML = '<tr><td colspan="' + NCOL + '" class="muted">Nothing matches.</td></tr>'; return; }
+    if (!pitch) {
+      rowsEl.innerHTML = list.slice(0, 2).map(rowHtml).join("");
+      var tr = rowsEl.querySelectorAll("tr");
+      pitch = (tr.length > 1 ? tr[1].getBoundingClientRect().top - tr[0].getBoundingClientRect().top : tr[0].getBoundingClientRect().height) || 31;
+    }
+    var first = Math.max(0, Math.floor(box.scrollTop / pitch) - 20);
+    var last = Math.min(list.length, Math.ceil((box.scrollTop + (box.clientHeight || 600)) / pitch) + 20);
+    rowsEl.innerHTML = spacer(first * pitch) + list.slice(first, last).map(rowHtml).join("") + spacer((list.length - last) * pitch);
+  }
+  box.addEventListener("scroll", function () { if (!raf) raf = requestAnimationFrame(function () { raf = 0; drawRows(); }); }, { passive: true });
+  function reveal(r) {
+    var j = list.indexOf(r);
+    drawRows();  // size the spacers for this list first, or the browser clamps scrollTop to the old list's height
+    if (j >= 0 && pitch) {
+      var head = box.querySelector("thead").offsetHeight, top = j * pitch;
+      if (top < box.scrollTop) box.scrollTop = top;
+      else if (top + pitch + head > box.scrollTop + box.clientHeight) box.scrollTop = top + pitch + head - box.clientHeight;
+    }
+    drawRows();
+  }
+  function empty() {
+    cur = null;
+    reader.innerHTML = '<p class="muted">Nothing matches these filters.' + (filt === "all" ? "" : " " + esc(cat(filt).def)) + "</p>";
+    setHash();
+  }
+  function refresh(keep) {
+    recompute(); drawChips();
+    if (keep && cur && list.indexOf(cur) >= 0) show(cur);
+    else if (list.length) show(list[0]);
+    else { drawRows(); empty(); }
+  }
+  // ---- reader ----
+  // A turn's text with every occurrence of each passage marked; passages that overlap share one mark. Passages are
+  // found as text and every segment is escaped on its way out, so no transcript can inject HTML.
+  function marked(text, ms) {
+    var sp = [], merged = [], out = "", at = 0;
+    ms.forEach(function (m) {
+      if (!m[0]) return;
+      for (var k = text.indexOf(m[0]); k >= 0; k = text.indexOf(m[0], k + m[0].length)) sp.push([k, k + m[0].length, m[1]]);
+    });
+    sp.sort(function (a, b) { return a[0] - b[0] || b[1] - a[1]; });
+    sp.forEach(function (x) {
+      var last = merged[merged.length - 1];
+      if (!last || x[0] >= last[1]) { merged.push([x[0], x[1], x[2] ? [x[2]] : []]); return; }
+      last[1] = Math.max(last[1], x[1]);
+      if (x[2] && last[2].indexOf(x[2]) < 0) last[2].push(x[2]);
+    });
+    merged.forEach(function (x) {
+      out += esc(text.slice(at, x[0])) + '<mark class="hl" title="' + esc(x[2].join(" · ")) + '">' + esc(text.slice(x[0], x[1])) + "</mark>"; at = x[1];
+    });
+    return out + esc(text.slice(at));
+  }
+  function show(r) {
+    cur = r;
+    var i = list.indexOf(r), why = STARS[r.id], group = r.sib ? sibs[r.sib] : null;
+    var sibHtml = group && group.length > 1 && group.length <= 80 ? '<div class="lbl">' + esc(D.sibName) + ", this one outlined; click to open</div>" + '<div class="sibs">' + group.map(function (s) {
+      return '<button class="sib' + (s === r ? " me" : "") + '" data-id="' + esc(s.id) + '">' + esc(D.sibLabel.map(function (f) { return vt(s, f); }).join(" · ") || s.id) + (STARS[s.id] ? " ★" : "") + "</button>"; }).join("") + "</div>" : "";
+    reader.innerHTML =
+      '<div class="rd-top"><div class="rd-tags">' + r.tags.map(function (t) { return '<button class="tag" data-c="' + t + '" title="Show this category">' + esc(cat(t).name) + "</button>"; }).join("") +
+      ' <span class="muted">' + esc(label(r)) + (i >= 0 ? " · " + n0(i + 1) + " of " + n0(list.length) + " shown" : "") + "</span></div>" +
+      '<div class="rd-nav"><button id="rd-prev">← Prev</button> <button id="rd-next">Next →</button></div></div>' +
+      (why ? '<div class="why">' + (LINES[r.id] ? '<b>★ Its most telling line.</b><q class="sl">' + esc(LINES[r.id]) + "</q>" : "") + "<b>" + (LINES[r.id] ? "" : "★ ") + "Why this one is starred.</b> " + esc(why) + "</div>" : "") +
+      '<div class="meta">' + F.map(function (f, fi) { return "<div><span>" + esc(f.name) + "</span><b>" + esc(vt(r, fi)) + "</b></div>"; }).join("") +
+      "<div><span>Length</span><b>" + n0(r.n) + " characters</b></div></div>" +
+      '<div id="note"></div><div id="hlq"></div><div id="turns"><p class="muted">Loading the text…</p></div>' + sibHtml +
+      D.docs.filter(function (d) { return inWhere(r, d.where || []); }).map(function (d) { return '<details class="tx"><summary>' + esc(d.title) + "</summary><pre>" + esc(d.text) + "</pre></details>"; }).join("");
+    document.getElementById("rd-prev").onclick = function () { step(-1); focusOn("#rd-prev"); };
+    document.getElementById("rd-next").onclick = function () { step(1); focusOn("#rd-next"); };
+    withText(r, function (item, missing) {
+      if (cur !== r) return;
+      var el = document.getElementById("turns");
+      if (item == null) { el.innerHTML = '<p class="muted">Could not load ' + esc(missing) + ". Keep this page next to its folder " + esc(D.dir) + "/.</p>"; return; }
+      if (item[0]) document.getElementById("note").innerHTML = '<div class="lbl">' + esc(D.noteLabel) + '</div><div class="box">' + esc(item[0]) + "</div>";
+      // [the passage as it stands in the text, why, 1], or [the reader's quote, why, 0] when no turn holds it; a fourth
+      // item marks a passage a second reader ruled out, which is listed and never marked
+      var marks = item[2] || [], found = marks.filter(function (m) { return m[2] && !m[3]; });
+      if (D.hl) document.getElementById("hlq").innerHTML = D.hl.unread.indexOf(r.i) >= 0 ?
+        '<div class="lbl">Highlight</div><p class="muted">The highlight reader did not read this ' + esc(UNIT) + ", so nothing in it is marked.</p>" :
+        marks.length ? '<div class="lbl">Marked ' + (D.hl.how ? "" : "by a " + esc(D.hl.model || "model") + " reader ") + "as relevant to “" + esc(D.hl.topic) + '”</div><ul class="hlq">' + marks.map(function (m) {
+          return "<li>" + (m[3] ? '<span class="muted">(ruled out, so not marked)</span> ' + esc(m[0]) :
+            m[2] ? '<mark class="hl">' + esc(m[0]) + "</mark>" : '<span class="muted">(not found word for word in the text)</span> ' + esc(m[0])) +
+            (m[1] ? ' <span class="w">· ' + esc(m[1]) + "</span>" : "") + "</li>"; }).join("") + "</ul>" : "";
+      var turn = function (t) {
+        return '<div class="lbl">' + esc(t[0]) + '</div><div class="box turn">' + (t[1] === "" ? '<span class="muted">(empty)</span>' : marked(t[1], found)) + "</div>"; };
+      var html = "", ts = item[1];
+      for (var k = 0; k < ts.length; k++) {
+        if (D.sbs && k + 1 < ts.length && ts[k][0] === D.sbs[0] && ts[k + 1][0] === D.sbs[1]) html += '<div class="sbs"><div>' + turn(ts[k]) + "</div><div>" + turn(ts[++k]) + "</div></div>";
+        else html += turn(ts[k]);
+      }
+      el.innerHTML = html;
+      if (i >= 0) [1, 2, -1].forEach(function (d) { withText(list[(i + d + list.length) % list.length], noop); });  // warm Next and Prev
+    });
+    reveal(r);
+    setHash();
+  }
+  // The address bar follows the open transcript so that a link to it can be copied. Some hosts refuse to rewrite the
+  // address of a local file; the page works the same without it, so a refusal is ignored.
+  function setUrl(h) { try { history.replaceState(null, "", location.pathname + location.search + h); } catch (e) { /* link not updated */ } }
+  function setHash() { setUrl(filt === "all" ? (cur ? "#r-" + cur.id : "") : "#cat-" + filt + (cur ? "/" + cur.id : "")); }
+  function step(d) {
+    if (!list.length) return;
+    var i = cur ? list.indexOf(cur) : -1;
+    show(list[(i + d + list.length) % list.length]);
+    if (innerWidth < 1100) reader.scrollIntoView({ block: "start" });
+  }
+  // Opening a transcript that is not in the current list moves the list into that transcript's category.
+  function goTo(r) {
+    if (list.indexOf(r) < 0) {
+      if (!passes(r, true)) resetFilters();
+      filt = primary(r); recompute(); drawChips();
+    }
+    show(r);
+  }
+  function resetFilters() { sel = {}; q = ""; syncSelects(); document.getElementById("q").value = ""; }
+  function openFiltered(o, target) {
+    view("browse"); resetFilters();
+    filt = o.cat || "all"; sel = o.sel || {}; syncSelects();
+    window.scrollTo(0, 0);
+    recompute(); drawChips();
+    if (target && list.indexOf(target) >= 0) show(target);
+    else if (list.length) show(list[0]);
+    else { drawRows(); empty(); }
+  }
+  // The page redraws its controls after every action; focusOn puts keyboard focus back on the one that was used.
+  function focusOn(selector) { var el = document.querySelector(selector); if (el) el.focus(); }
+  function setFilter(c) { filt = c; refresh(true); focusOn('.chip[data-c="' + c + '"]'); }
+  chips.addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) setFilter(b.getAttribute("data-c")); });
+  chips.addEventListener("toggle", function (e) { var g = e.target.getAttribute && e.target.getAttribute("data-g"); if (g) openG[g] = e.target.open; }, true);  // toggle does not bubble
+  // A chip's definition shows while the pointer or keyboard focus is on it, then gives way to the active filter's.
+  function chipDef(c) { document.getElementById("catdef").textContent = c && c !== "all" ? cat(c).name + ": " + cat(c).def : (filt === "all" ? "" : cat(filt).def); }
+  ["mouseover", "focusin"].forEach(function (ev) { chips.addEventListener(ev, function (e) { var b = e.target.closest(".chip"); if (b) chipDef(b.getAttribute("data-c")); }); });
+  ["mouseout", "focusout"].forEach(function (ev) { chips.addEventListener(ev, function () { chipDef(null); }); });
+  reader.addEventListener("click", function (e) {
+    var t = e.target.closest(".tag"); if (t) { setFilter(t.getAttribute("data-c")); return; }
+    var s = e.target.closest(".sib"); if (s) { goTo(byId[s.getAttribute("data-id")]); focusOn(".sib.me"); }
+  });
+  function openRow(tr) { var i = tr.getAttribute("data-i"); show(R[+i]); focusOn('#rows tr[data-i="' + i + '"]'); }
+  rowsEl.addEventListener("click", function (e) { var tr = e.target.closest("tr[data-i]"); if (tr) openRow(tr); });
+  rowsEl.addEventListener("keydown", function (e) { var tr = e.target.closest("tr[data-i]"); if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openRow(tr); } });
+  var qt;
+  document.getElementById("q").addEventListener("input", function (e) { clearTimeout(qt); qt = setTimeout(function () { q = e.target.value.toLowerCase(); refresh(true); }, 150); });
+  document.addEventListener("keydown", function (e) {
+    if (br.hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    if (e.key === "ArrowRight") { step(1); e.preventDefault(); }
+    if (e.key === "ArrowLeft") { step(-1); e.preventDefault(); }
+  });
+  // #cat-<category>[/<id>] and #r-<id> open the browser; anything else shows the overview.
+  function route() {
+    var h = location.hash.slice(1), m, r = null;
+    try { h = decodeURIComponent(h); } catch (e) { /* a cut-off link: read it as typed */ }
+    if (!(m = /^cat-([a-z0-9-]+)(?:\/(.+))?$/.exec(h)) && !/^r-.+$/.test(h)) { view("overview"); return; }
+    view("browse"); resetFilters(); filt = "all";
+    if (m && CK.indexOf(m[1]) >= 0) { filt = m[1]; r = byId[m[2]] || null; }
+    else if ((m = /^r-(.+)$/.exec(h))) r = byId[m[1]] || null;
+    recompute(); drawChips();
+    if (r) goTo(r);
+    else if (list.length) show(list[0]);
+    else { drawRows(); empty(); }
+  }
+  document.getElementById("to-overview").addEventListener("click", function (e) { e.preventDefault(); setUrl(""); view("overview"); window.scrollTo(0, 0); });
+  window.addEventListener("hashchange", route);
+  route();
+})();
+</script>
+</body>
+</html>

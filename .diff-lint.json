@@ -1,0 +1,4 @@
+{
+  "markdownAllow": ["skills/**"],
+  "commentsAllow": ["skills/transcripts/**"]
+}
