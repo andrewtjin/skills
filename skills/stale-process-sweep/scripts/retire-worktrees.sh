@@ -33,6 +33,9 @@ while read -r wt; do
   fi
   # Edits to skip-worktree and assume-unchanged files never show in git status.
   if git -C "$wt" ls-files -v | grep -q '^[a-zS]'; then keep "files hidden from git status"; continue; fi
+  # A clean filter can drop content that exists only in the working copy, yet status stays clean; LFS drops nothing.
+  if git -C "$wt" ls-files -z | git -C "$wt" check-attr -z --stdin filter | tr '\0' '\n' | awk 'NR%3==0' |
+    grep -qvE '^(unspecified|unset|lfs)$'; then keep "files pass through a git filter"; continue; fi
   # NUL-separated, because the line format quotes names that contain spaces.
   if ! git -C "$wt" status --porcelain -z --untracked-files=normal > "$status"; then keep "git status failed"; continue; fi
   if tr '\0' '\n' < "$status" | grep -qv '^??'; then keep "tracked modifications"; continue; fi

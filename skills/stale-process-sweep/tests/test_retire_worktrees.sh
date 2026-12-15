@@ -57,9 +57,23 @@ echo "local edit" >> "$root/sub/lib/a"
 
 g worktree add -q --orphan -b unborn "$root/unborn"
 
+g config filter.strip.clean "sed '/^OUT:/d'"
+g config filter.strip.smudge cat
+g worktree add -q "$root/filtered" -b filtered
+(cd "$root/filtered" && echo '*.ipynb filter=strip' > .gitattributes && echo code > nb.ipynb && g add -A && g commit -qm nb)
+g push -q origin filtered
+echo "OUT: three hour run" >> "$root/filtered/nb.ipynb"
+g -C "$root/filtered" add -A
+
+for key in process clean smudge; do g config "filter.lfs.$key" ""; done
+g config filter.lfs.required false
+g worktree add -q "$root/lfs" -b lfs
+(cd "$root/lfs" && echo '*.bin filter=lfs' > .gitattributes && echo data > x.bin && g add -A && g commit -qm lfs)
+g push -q origin lfs
+
 mkdir "$root/salvage"
 echo "not a directory" > "$root/salvage/blocked"
-printf '%s\n' "$(cygpath -u "$root/main")" "$root"/{spaced,blocked,unmerged,dirty,pushed,deleted,hidden,assumed,locked,foreign,sub,unborn} > "$root/list"
+printf '%s\n' "$(cygpath -u "$root/main")" "$root"/{spaced,blocked,unmerged,dirty,pushed,deleted,hidden,assumed,locked,foreign,sub,unborn,filtered,lfs} > "$root/list"
 bash "$script" "$root/list" "$root/salvage" "$root/log" >/dev/null 2>&1
 
 check "a merged worktree is removed" test ! -e "$root/spaced"
@@ -77,6 +91,8 @@ check "a locked worktree keeps its junction" test -e "$root/locked/link/sentinel
 check "another clone's worktree keeps its junction" test -e "$root/foreign/link/sentinel"
 check "uncommitted work in an ignored-dirty submodule is kept" grep -q "local edit" "$root/sub/lib/a"
 check "a worktree with no commits is kept" test -d "$root/unborn"
+check "content a clean filter drops is kept" grep -q "three hour run" "$root/filtered/nb.ipynb"
+check "a worktree using the LFS filter is removed" test ! -e "$root/lfs"
 
 cd / && for name in main locked foreign; do cmd //c rmdir "$(cygpath -w "$root/$name/link")" >/dev/null 2>&1; done
 [ $failed = 0 ] && rm -rf "$root" || echo "left for inspection: $root"
