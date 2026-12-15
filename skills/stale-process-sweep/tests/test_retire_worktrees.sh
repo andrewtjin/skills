@@ -31,9 +31,35 @@ mkdir "$root/outside"; echo keep > "$root/outside/sentinel"
 mkdir -p .git/info; echo link >> .git/info/exclude
 cmd //c mklink //J "$(cygpath -w "$root/main/link")" "$(cygpath -w "$root/outside")" >/dev/null
 
+for name in hidden assumed locked; do
+  g worktree add -q "$root/$name" -b "$name"
+done
+g -C "$root/hidden" update-index --skip-worktree a
+g -C "$root/assumed" update-index --assume-unchanged a
+echo "local edit" >> "$root/hidden/a"
+echo "local edit" >> "$root/assumed/a"
+
+g worktree lock "$root/locked"
+g clone -q "$root/origin.git" "$root/other" 2>/dev/null
+g -C "$root/other" worktree add -q "$root/foreign" pushed 2>/dev/null
+mkdir -p "$root/other/.git/info"
+echo link >> "$root/other/.git/info/exclude"
+for name in locked foreign; do
+  cmd //c mklink //J "$(cygpath -w "$root/$name/link")" "$(cygpath -w "$root/outside")" >/dev/null
+done
+
+g worktree add -q "$root/sub" -b sub
+g -C "$root/sub" -c protocol.file.allow=always submodule add -q "$root/origin.git" lib 2>/dev/null
+g -C "$root/sub" commit -qm sub
+g -C "$root/sub" push -q origin sub
+g config submodule.lib.ignore dirty
+echo "local edit" >> "$root/sub/lib/a"
+
+g worktree add -q --orphan -b unborn "$root/unborn"
+
 mkdir "$root/salvage"
 echo "not a directory" > "$root/salvage/blocked"
-printf '%s\n' "$(cygpath -u "$root/main")" "$root"/{spaced,blocked,unmerged,dirty,pushed,deleted} > "$root/list"
+printf '%s\n' "$(cygpath -u "$root/main")" "$root"/{spaced,blocked,unmerged,dirty,pushed,deleted,hidden,assumed,locked,foreign,sub,unborn} > "$root/list"
 bash "$script" "$root/list" "$root/salvage" "$root/log" >/dev/null 2>&1
 
 check "a merged worktree is removed" test ! -e "$root/spaced"
@@ -45,7 +71,13 @@ check "a pushed branch still on the remote is removed" test ! -e "$root/pushed"
 check "a branch deleted on the remote is kept" test -d "$root/deleted"
 check "the primary checkout keeps its junction" test -e "$root/main/link/sentinel"
 check "a junction target keeps its files" test -f "$root/outside/sentinel"
+check "a skip-worktree edit is kept" grep -q "local edit" "$root/hidden/a"
+check "an assume-unchanged edit is kept" grep -q "local edit" "$root/assumed/a"
+check "a locked worktree keeps its junction" test -e "$root/locked/link/sentinel"
+check "another clone's worktree keeps its junction" test -e "$root/foreign/link/sentinel"
+check "uncommitted work in an ignored-dirty submodule is kept" grep -q "local edit" "$root/sub/lib/a"
+check "a worktree with no commits is kept" test -d "$root/unborn"
 
-cd / && cmd //c rmdir "$(cygpath -w "$root/main/link")" >/dev/null 2>&1
+cd / && for name in main locked foreign; do cmd //c rmdir "$(cygpath -w "$root/$name/link")" >/dev/null 2>&1; done
 [ $failed = 0 ] && rm -rf "$root" || echo "left for inspection: $root"
 exit $failed
