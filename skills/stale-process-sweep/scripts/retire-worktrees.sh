@@ -5,14 +5,18 @@ LIST="$1"; SALV="$2"; LOG="$3"
 # Untracked paths matching this are deleted without a salvage copy.
 LITTER="${LITTER:-(^|/)(__pycache__|\.mypy_cache)/$|\.log$}"
 cd "$PRIMARY" || exit 1
-git fetch origin main --quiet 2>/dev/null
-MAIN=$(git rev-parse origin/main)
+# Pruning stops a branch deleted on the remote from still counting as pushed.
+git fetch origin --prune --quiet || { echo "cannot fetch origin" >&2; exit 1; }
+MAIN=$(git rev-parse --verify -q origin/main) || { echo "no origin/main" >&2; exit 1; }
+status=$(mktemp) || exit 1
+trap 'rm -f "$status"' EXIT
 ok=0; fail=0
 while read -r wt; do
   [ -z "$wt" ] && continue
-  case "$wt" in "$PRIMARY") echo "REFUSE primary" >> "$LOG"; continue;; esac
   name=${wt##*/}
   if [ ! -d "$wt" ]; then echo "SKIP $name: missing" >> "$LOG"; continue; fi
+  # Only a linked worktree has a .git file; the primary checkout has a directory.
+  if [ ! -f "$wt/.git" ]; then echo "SKIP $name: not a linked worktree" >> "$LOG"; fail=$((fail+1)); continue; fi
   br=$(git -C "$wt" branch --show-current 2>/dev/null)
   head=$(git -C "$wt" rev-parse HEAD 2>/dev/null)
   if git merge-base --is-ancestor "$head" "$MAIN" 2>/dev/null; then
@@ -22,15 +26,26 @@ while read -r wt; do
   else
     echo "SKIP $name: head $head not contained" >> "$LOG"; fail=$((fail+1)); continue
   fi
-  if git -C "$wt" status --porcelain 2>/dev/null | grep -qv '^??'; then
+  # NUL-separated, because the line format quotes names that contain spaces.
+  if ! git -C "$wt" status --porcelain -z --untracked-files=normal > "$status"; then
+    echo "SKIP $name: git status failed" >> "$LOG"; fail=$((fail+1)); continue
+  fi
+  if tr '\0' '\n' < "$status" | grep -qv '^??'; then
     echo "SKIP $name: tracked modifications" >> "$LOG"; fail=$((fail+1)); continue
   fi
-  git -C "$wt" status --porcelain 2>/dev/null | sed -n 's/^?? //p' | while read -r f; do
-    if ! printf '%s' "$f" | grep -Eq "$LITTER"; then
-      mkdir -p "$SALV/$name/$(dirname "$f")"
-      cp -r "$wt/$f" "$SALV/$name/$f" 2>>"$LOG" && echo "SALVAGED $name: $f" >> "$LOG"
+  salvaged=yes
+  while IFS= read -r -d '' entry; do
+    f=${entry#'?? '}
+    [[ $f =~ $LITTER ]] && continue
+    dest="$SALV/$name/$f"
+    if [ -e "$dest" ] || ! { mkdir -p "$(dirname "$dest")" && cp -r "$wt/$f" "$dest"; } 2>>"$LOG"; then
+      salvaged=no; break
     fi
-  done
+    echo "SALVAGED $name: $f" >> "$LOG"
+  done < "$status"
+  if [ $salvaged = no ]; then
+    echo "SKIP $name: cannot salvage $f" >> "$LOG"; fail=$((fail+1)); continue
+  fi
   find "$wt" -maxdepth 6 -type l 2>/dev/null | while read -r l; do
     if [ -d "$l" ]; then
       cmd //c rmdir "$(cygpath -w "$l")" >/dev/null 2>&1 && echo "UNLINKED $name: ${l#$wt/}" >> "$LOG" || echo "UNLINK-FAIL $name: $l" >> "$LOG"

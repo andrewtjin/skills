@@ -74,7 +74,7 @@ Size only the candidate dirs (never `du` all of TEMP). Leave `claude\`, `jest`, 
 If the disk is nearly full and the repo has many git worktrees, they outweigh TEMP. From any checkout of the repo, with absolute paths:
 - `scripts/wt-classify.sh out.tsv`: per worktree, whether HEAD is in `origin/main`, dirty files and unpushed commits.
 - `scripts/wt-prs.sh prs.tsv`: the PR state of each branch (needs `gh`).
-- `scripts/retire-worktrees.sh list.txt salvage-dir log`: removes the listed worktrees that pass its checks. List only ones with `in_main=yes`, `ahead=0` and no tracked changes, and show the owner the list first. Ignored files are deleted and not salvaged.
+- `scripts/retire-worktrees.sh list.txt salvage-dir log`: removes the listed worktrees that pass its checks. List only ones with `in_main=yes`, `ahead=0` and no tracked changes, and show the owner the list first. It deletes their local branches. Ignored files, logs and Python caches are not salvaged.
 
 Docker's vhdx and `~/.cache/huggingface` are the owner's call.
 
