@@ -2,3 +2,5 @@ __pycache__/
 .pytest_cache/
 # Project profiles are private to whoever uses the skill.
 skills/transcripts/projects/
+# The incident log is private to whoever uses the skill.
+skills/stale-process-sweep/reference/

@@ -5,6 +5,7 @@ Useful skills for Claude Code.
 | Skill | What it does |
 |---|---|
 | [`transcripts`](skills/transcripts/) | Turns a set of model traces into one local page: clickable counts, filters, a reader, and a starred sample chosen by reading. `/transcripts highlight X` also marks the passages about X. |
+| [`stale-process-sweep`](skills/stale-process-sweep/) | Finds leftover processes and large TEMP folders on a Windows dev box that runs agent sessions. Kills only provable orphans and asks about the rest. |
 
 ## Install
 
@@ -12,7 +13,7 @@ Copy a skill's folder into your skills directory:
 
 ```
 git clone https://github.com/andrewtjin/skills.git
-cp -r skills/skills/transcripts ~/.claude/skills/
+cp -r skills/skills/<name> ~/.claude/skills/
 ```
 
 ## What `transcripts` needs
@@ -22,3 +23,11 @@ cp -r skills/skills/transcripts ~/.claude/skills/
 - `pytest` to run its tests: `python -m pytest tests -q` from the skill's folder.
 
 The page is a local file. Traces often hold bad model output and project data, so the skill does not publish it unless you ask.
+
+## What `stale-process-sweep` needs
+
+- Windows with PowerShell and Git Bash.
+- For the worktree scripts: a repo with an `origin/main` branch, plus `gh` and Python for the PR lookup.
+- `bash tests/test_retire_worktrees.sh` from the skill's folder runs its test in Git Bash.
+
+It kills processes and deletes files. Read its `SKILL.md` before you run it.
