@@ -8,31 +8,34 @@ cd "$PRIMARY" || exit 1
 # Pruning stops a branch deleted on the remote from still counting as pushed.
 git fetch origin --prune --quiet || { echo "cannot fetch origin" >&2; exit 1; }
 MAIN=$(git rev-parse --verify -q origin/main) || { echo "no origin/main" >&2; exit 1; }
+COMMON=$(git rev-parse --path-format=absolute --git-common-dir)
 status=$(mktemp) || exit 1
 trap 'rm -f "$status"' EXIT
 ok=0; fail=0
+keep() { echo "SKIP $name: $1" >> "$LOG"; fail=$((fail+1)); }
 while read -r wt; do
   [ -z "$wt" ] && continue
   name=${wt##*/}
   if [ ! -d "$wt" ]; then echo "SKIP $name: missing" >> "$LOG"; continue; fi
-  # Only a linked worktree has a .git file; the primary checkout has a directory.
-  if [ ! -f "$wt/.git" ]; then echo "SKIP $name: not a linked worktree" >> "$LOG"; fail=$((fail+1)); continue; fi
+  gitdir=$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)
+  if [ ! -f "$wt/.git" ] || [ ! "$gitdir/../.." -ef "$COMMON" ]; then keep "not a linked worktree of this repo"; continue; fi
+  if [ -f "$gitdir/locked" ]; then keep "locked"; continue; fi
+  # A submodule's commits live inside the worktree's git dir and go with it.
+  if [ -d "$gitdir/modules" ] || git -C "$wt" ls-files -s | grep -q '^160000'; then keep "has submodules"; continue; fi
   br=$(git -C "$wt" branch --show-current 2>/dev/null)
-  head=$(git -C "$wt" rev-parse HEAD 2>/dev/null)
+  if ! head=$(git -C "$wt" rev-parse --verify -q HEAD); then keep "no commit"; continue; fi
   if git merge-base --is-ancestor "$head" "$MAIN" 2>/dev/null; then
     contain=main
   elif [ -n "$br" ] && [ "$(git rev-parse -q --verify "origin/$br" 2>/dev/null)" = "$head" ]; then
     contain=origin-branch
   else
-    echo "SKIP $name: head $head not contained" >> "$LOG"; fail=$((fail+1)); continue
+    keep "head $head not contained"; continue
   fi
+  # Edits to skip-worktree and assume-unchanged files never show in git status.
+  if git -C "$wt" ls-files -v | grep -q '^[a-zS]'; then keep "files hidden from git status"; continue; fi
   # NUL-separated, because the line format quotes names that contain spaces.
-  if ! git -C "$wt" status --porcelain -z --untracked-files=normal > "$status"; then
-    echo "SKIP $name: git status failed" >> "$LOG"; fail=$((fail+1)); continue
-  fi
-  if tr '\0' '\n' < "$status" | grep -qv '^??'; then
-    echo "SKIP $name: tracked modifications" >> "$LOG"; fail=$((fail+1)); continue
-  fi
+  if ! git -C "$wt" status --porcelain -z --untracked-files=normal > "$status"; then keep "git status failed"; continue; fi
+  if tr '\0' '\n' < "$status" | grep -qv '^??'; then keep "tracked modifications"; continue; fi
   salvaged=yes
   while IFS= read -r -d '' entry; do
     f=${entry#'?? '}
@@ -43,9 +46,7 @@ while read -r wt; do
     fi
     echo "SALVAGED $name: $f" >> "$LOG"
   done < "$status"
-  if [ $salvaged = no ]; then
-    echo "SKIP $name: cannot salvage $f" >> "$LOG"; fail=$((fail+1)); continue
-  fi
+  if [ $salvaged = no ]; then keep "cannot salvage $f"; continue; fi
   find "$wt" -maxdepth 6 -type l 2>/dev/null | while read -r l; do
     if [ -d "$l" ]; then
       cmd //c rmdir "$(cygpath -w "$l")" >/dev/null 2>&1 && echo "UNLINKED $name: ${l#$wt/}" >> "$LOG" || echo "UNLINK-FAIL $name: $l" >> "$LOG"
@@ -53,9 +54,7 @@ while read -r wt; do
       rm -f "$l" && echo "UNLINKED-FILE $name: ${l#$wt/}" >> "$LOG"
     fi
   done
-  if find "$wt" -maxdepth 6 -type l 2>/dev/null | grep -q .; then
-    echo "SKIP $name: links remain" >> "$LOG"; fail=$((fail+1)); continue
-  fi
+  if find "$wt" -maxdepth 6 -type l 2>/dev/null | grep -q .; then keep "links remain"; continue; fi
   if git worktree remove --force "$wt" >>"$LOG" 2>&1; then
     echo "REMOVED $name ($contain, $head, branch=${br:-detached})" >> "$LOG"; ok=$((ok+1))
     if [ -n "$br" ] && [ "$br" != "main" ]; then
