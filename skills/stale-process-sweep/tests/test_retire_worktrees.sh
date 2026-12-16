@@ -94,6 +94,17 @@ check "a worktree with no commits is kept" test -d "$root/unborn"
 check "content a clean filter drops is kept" grep -q "three hour run" "$root/filtered/nb.ipynb"
 check "a worktree using the LFS filter is removed" test ! -e "$root/lfs"
 
+g worktree add -q "$root/relative" -b relative
+cd "$root/dirty" || exit 1
+printf '%s\n' "$root/relative" > list2
+bash "$script" list2 salvage2 log2 >/dev/null 2>&1
+check "relative arguments are read from where you run it" test ! -e "$root/relative"
+check "a relative log lands where you run it" test -f "$root/dirty/log2"
+for s in classify prs; do
+  bash "${script%/*}/wt-$s.sh" "$s.tsv" >/dev/null 2>&1
+  check "a relative wt-$s report lands where you run it" test -f "$root/dirty/$s.tsv"
+done
+
 cd / && for name in main locked foreign; do cmd //c rmdir "$(cygpath -w "$root/$name/link")" >/dev/null 2>&1; done
 [ $failed = 0 ] && rm -rf "$root" || echo "left for inspection: $root"
 exit $failed
