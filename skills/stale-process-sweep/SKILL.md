@@ -1,7 +1,7 @@
 ---
 name: stale-process-sweep
-description: Find and kill dormant processes leaking CPU/RAM on a Windows dev box: orphaned zombies (find /, tail|grep log-watch pipelines), headless Chrome colonies, dead npm trees, stale Claude sessions, TEMP hogs. Kills only provable orphans, asks otherwise. Use when the box feels slow or to free resources. Trigger: /stale-process-sweep
-version: 2.0.0
+description: Find and kill dormant processes leaking CPU/RAM on a Windows dev box: orphaned zombies (find /, tail|grep log-watch pipelines), headless Chrome colonies, dead npm trees, stale Claude sessions, TEMP hogs, WSL wait loops that can never end. Kills only provable orphans, asks otherwise. Use when the box feels slow or to free resources. Trigger: /stale-process-sweep
+version: 2.1.0
 ---
 
 # Stale Process Sweep
@@ -19,7 +19,7 @@ Keep your machine's dated incident history in `reference/case-log.md` (it starts
 On a box full of agent sessions, slowness is usually CPU run-queue contention, not RAM or disk. A queue above about 2× the logical core count means CPU-bound. Then take a **5 s per-process CPU delta** (`TotalProcessorTime` before and after `Start-Sleep 5`) to name the consumers. A high queue is not always zombies:
 - **Live work:** concurrent test suites, end-to-end test rigs, or deliberate CPU burners (`node -e "…while (Date.now() < e)…"`, `for(;;){} // cpu-burner`). Read the launching script and its log. Rigs belong to a live tab, so stopping them is the owner's call.
 - **Owner apps:** 7-Zip, installers, file indexers, Task Manager. Report them; never kill.
-- **Inside WSL:** the delta is blind to `vmmemWSL` (its `TotalProcessorTime` is unreadable). Sample `\Process(vmmemWSL)\% Processor Time` on every sweep; if it is busy, `wsl -d Ubuntu -e top -b -n 2 -d 5 -o %CPU` names the consumer. A rig process whose launching script has exited and whose exit condition can no longer fire is a leak: stop it the way the rig would have (its exit file), else `kill -TERM`.
+- **Inside WSL:** the delta is blind to `vmmemWSL` (its `TotalProcessorTime` is unreadable). Sample `\Process(vmmemWSL)\% Processor Time` on every sweep; if it is busy, `wsl -d Ubuntu -e top -b -n 2 -d 5 -o %CPU` names the consumer. A rig process whose launching script has exited and whose exit condition can no longer fire is a leak: stop it the way the rig would have (its exit file), else `kill -TERM`. Also run `scripts/wsl-stuck-waiters.sh` inside the distro on every sweep: stuck wait loops use almost no CPU, so the sort misses them.
 
 ## 2. Zombie classes (name-based queries; the CPU sort misses trickle consumers)
 
@@ -45,6 +45,7 @@ $all | ? { $_.Name -eq 'chrome.exe' -and $_.CommandLine -match 'agent-browser' -
 | scratch servers / dev trees (`npm run dev`, `node server.js`, uvicorn) | dead parent + no Established/TimeWait on the port + no transcript mention of the port in >24 h + no live session started that minute | `taskkill /T /F` |
 | stuck per-call hooks (`node ~/.claude/hooks/*.mjs`) and one-shot scheduled watchdog scripts | dead parent, older than a few minutes | `taskkill /F` |
 | duplicate single-instance daemons (e.g. `cc-discord-presence`) | not the PID in its pid file or startup message | `taskkill /F` |
+| WSL `bash -c` loops on `pgrep -f X` whose own command line matches `X`, so they never end and can keep the VM up (write `pgrep -f '[x]…'` to avoid them) | listed by `scripts/wsl-stuck-waiters.sh`: idling, and nothing else matches `X`. Under a live session, report and ask | `wsl-stuck-waiters.sh PID…` inside the distro; it checks each again before `TERM` |
 
 ## 3. Never kill these (they look like orphans but are designed to outlive their launcher)
 
