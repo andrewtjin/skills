@@ -37,7 +37,8 @@ stuck_pattern() {
     case $(cat "/proc/$child/comm" 2>/dev/null) in sleep|pgrep|'') ;; *) return 1 ;; esac
   done
   for other in $(pgrep -f -- "$pat"); do
-    [ "$other" = "$$" ] || [ ! -r "/proc/$other/cmdline" ] || self_pattern "$other" >/dev/null || return 1
+    case $(cat "/proc/$other/comm" 2>/dev/null) in pgrep|'') continue ;; esac    # another loop polling right now
+    [ "$other" = "$$" ] || self_pattern "$other" >/dev/null || return 1
   done
   printf '%s' "$pat"
 }

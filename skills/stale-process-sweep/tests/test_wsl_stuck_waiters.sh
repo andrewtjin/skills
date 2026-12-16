@@ -28,6 +28,8 @@ start waits_live bash -c "while pgrep -f $tag-live >/dev/null; do sleep 1; done;
 start waits_bracket bash -c "while pgrep -f '[s]${tag#s}-bracket' >/dev/null; do sleep 1; done; echo finished"
 start has_way_out bash -c "while pgrep -f $tag-exit >/dev/null && [ ! -e $done_file ]; do sleep 1; done"
 start until_or bash -c "until ! pgrep -f $tag-or >/dev/null && [ -e /dev/null ] || [ -e $done_file ]; do sleep 1; done"
+start stuck_twin bash -c "while pgrep -f $tag-twin >/dev/null; do sleep 1; done"
+start other_pgrep bash -c 'printf pgrep > /proc/self/comm; read -t 120 <> <(:)' "pgrep -f $tag-twin"
 sleep 2
 
 listed() { grep -q "^${pid[$1]}	" <<<"$out"; }
@@ -36,7 +38,7 @@ alive() { kill -0 "${pid[$1]}" 2>/dev/null; }
 dead() { ! alive "$1"; }
 
 out=$(bash "$script")
-for name in stuck_while stuck_until stuck_lines; do check "lists $name" listed "$name"; done
+for name in stuck_while stuck_until stuck_lines stuck_twin; do check "lists $name" listed "$name"; done
 for name in waits_live waits_bracket has_way_out until_or job_live; do check "leaves $name out" not_listed "$name"; done
 
 bash "$script" "${pid[stuck_while]}" "${pid[stuck_until]}" "${pid[stuck_lines]}" "${pid[waits_live]}" "${pid[job_live]}" >/dev/null
