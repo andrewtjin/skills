@@ -8,7 +8,7 @@ version: 2.1.0
 
 **Core rule:** auto-kill only what is provably unreachable: an orphan whose parent is dead, or a process class that can never end by itself. Anything attached to a live terminal belongs to an open tab, so report it and ask.
 
-Keep your machine's dated incident history in `reference/case-log.md` (it starts absent and is git-ignored). Read it only when a case is ambiguous.
+`reference/` is git-ignored and starts absent. Put facts about your machine that change a verdict (core count, owner apps, WSL distro, long-running jobs) in `reference/this-machine.md` and read it first if it exists. Keep your dated incident history in `reference/case-log.md` and read it only when a case is ambiguous.
 
 ## 1. Measure first
 
