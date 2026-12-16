@@ -1,7 +1,7 @@
 #!/bin/bash
-# Usage, from any checkout of the repo: retire-worktrees.sh <list-file> <salvage-dir> <log> (absolute paths)
+# Usage, from any checkout of the repo: retire-worktrees.sh <list-file> <salvage-dir> <log>
 PRIMARY=$(git worktree list --porcelain | awk '/^worktree /{print substr($0,10); exit}')
-LIST="$1"; SALV="$2"; LOG="$3"
+LIST=$(realpath -m -- "$1"); SALV=$(realpath -m -- "$2"); LOG=$(realpath -m -- "$3")
 # Untracked paths matching this are deleted without a salvage copy.
 LITTER="${LITTER:-(^|/)(__pycache__|\.mypy_cache)/$|\.log$}"
 cd "$PRIMARY" || exit 1
