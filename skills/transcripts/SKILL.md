@@ -84,6 +84,10 @@ Design choices that decide whether the page is useful:
 - **Name things for a reader who was not there.** "Claimed success, no check run", not `succ_flag_ge1`. Put the
   rubric or prompt the grader saw in `documents`. Say in `lede` what the set is and in `method` how it was
   sampled and scored, including the limits (one grader, small sample).
+- **Open in 50 words or fewer.** The overview opens with `lede`, and nobody reads a long opening. Say what the set
+  is and the one finding a reader must have. Counts by pass, caveats and second findings belong to the grids and
+  their notes; how it was read belongs to `method`, which the page keeps folded. The builder refuses a `lede` over
+  50 words and a `stars_how` or a highlight's `how` over 30. Write notes, tag definitions and `method` just as lean.
 - **Never invent a value.** Fields come from the traces. A derived field is fine when its rule is stated.
 
 ### 3. Choose the stars by reading

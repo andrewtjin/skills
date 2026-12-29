@@ -25,6 +25,15 @@ NONE = "(none)"                                # shown where a record has no val
 OTHER = "(other)"                              # shown where a number falls outside every band
 KINDS = {"category", "number", "hidden"}
 CONDITION_KEYS = {"in", "not", "min", "max"}
+MAX_WORDS = {"lede": 50, "stars_how": 30, "how": 30}  # the overview opens with these, and nobody reads a long opening
+
+
+def too_long(where, key, text):
+    """Refuse text the overview opens with when it runs past its word limit."""
+    n = sum(bool(re.search(r"\w", w)) for w in text.split())
+    if n > MAX_WORDS[key]:
+        raise SpecError(f"{where}: \"{key}\" has {n} words and the overview shows at most {MAX_WORDS[key]}. Say what the set is and the one "
+                        "finding a reader must have; the grids, the notes and \"method\", which the page keeps folded, carry the rest.")
 
 
 class SpecError(ValueError):
@@ -92,6 +101,7 @@ def read_highlights(run_dir, records):
         raise SpecError(f"{path}: \"by_id\" must map ids to lists of passages and \"read\" must list ids")
     if not isinstance(hl.get("how", ""), str):
         raise SpecError(f"{path}: \"how\" must be a sentence on how the passages were marked")
+    too_long(path, "how", hl.get("how", ""))
     unknown = sorted((set(by_id) | set(read)) - {r["id"] for r in records})
     if unknown:
         raise SpecError(f"{path} names ids that are not in records.jsonl: {unknown[:10]}")
@@ -225,6 +235,8 @@ def check(spec, records, stars, lines=None):
         raise SpecError("spec.json lists a field key twice")
     if not isinstance(stars, dict):
         raise SpecError("stars.json must be one JSON object mapping an id to a sentence")
+    for key in ("lede", "stars_how"):
+        too_long("spec.json", key, spec.get(key) or "")
 
     def known(key, where):
         if key not in fields:

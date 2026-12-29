@@ -562,3 +562,24 @@ def test_assemble_says_in_one_line_what_is_missing(tmp_path):
         highlight_assemble.assemble(run, [])
     with pytest.raises(tracelib.SpecError, match="nope.jsonl is missing"):
         highlight_assemble.assemble(run, [tmp_path / "nope.jsonl"], replace=True)
+
+
+@pytest.mark.parametrize("key", ["lede", "stars_how"])
+def test_text_the_overview_opens_with_is_refused_past_its_word_limit(tmp_path, key):
+    spec = copy.deepcopy(SPEC)
+    spec[key] = " ".join(["word"] * tracelib.MAX_WORDS[key])
+    build_transcripts.write(make_run(tmp_path, spec=spec))                  # at the limit it builds
+    spec[key] += " ± more"                                                  # a lone symbol is not a word
+    with pytest.raises(tracelib.SpecError, match=f'"{key}" has {tracelib.MAX_WORDS[key] + 1} words'):
+        build_transcripts.write(make_run(tmp_path, spec=spec))
+
+
+def test_a_how_past_its_word_limit_is_refused(tmp_path):
+    run = make_run(tmp_path, records=TALK)
+    hl = {"topic": "claims a check", "read": ["t1"], "by_id": {}, "how": " ".join(["word"] * tracelib.MAX_WORDS["how"])}
+    (run / "highlights.json").write_text(json.dumps(hl), encoding="utf-8")
+    build_transcripts.write(run)
+    hl["how"] += " more"
+    (run / "highlights.json").write_text(json.dumps(hl), encoding="utf-8")
+    with pytest.raises(tracelib.SpecError, match=f'"how" has {tracelib.MAX_WORDS["how"] + 1} words'):
+        build_transcripts.write(run)

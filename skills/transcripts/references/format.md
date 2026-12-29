@@ -39,8 +39,8 @@ Records appear on the page in file order, so write them in a sensible reading or
 {
   "title": "Coding agent eval",
   "unit": "response",
-  "lede": "What this set is, in two sentences.",
-  "method": "How it was sampled and scored, how any derived field is computed, and the limits.",
+  "lede": "What this set is and the one finding a reader must have. At most 50 words: the builder refuses more.",
+  "method": "How it was sampled and scored, how any derived field is computed, and the limits. The page keeps it folded; keep it short all the same.",
   "note_label": "Judge's note",
   "preview_role": "Question", "preview_name": "Task",
   "side_by_side": {"left": "Alice's solution", "right": "Bob's critique"},
@@ -68,7 +68,7 @@ Only `title` and `fields` are required.
   document a `where` of plain field values to show it only on the transcripts it applies to, for example each
   model's own system prompt: `{"title": "System prompt: model-b", "text": "...", "where": {"model": "model-b"}}`.
 - `note_label`: the heading over a record's `note`; it is used only on records that have one.
-- `stars_how`: one full sentence on how the stars were chosen, for a page whose stars were not chosen by reading
+- `stars_how`: one full sentence of at most 30 words on how the stars were chosen, for a page whose stars were not chosen by reading
   (picked by a rule from a judge's flags, say, where nobody may read the text). It replaces "Chosen by reading: ..."
   over the starred list and in the Starred tag's definition, so it must say plainly who or what chose them.
 - `side_by_side`: two turn roles to show in one row of the reader, `left` beside `right`, when a transcript has
@@ -199,7 +199,7 @@ highlight topic every star has a line (SKILL.md, step H4).
 write it by hand. One topic per run folder.
 
 - `topic`: what the passages bear on, in the user's words. `model`: the reader's tier, as the page names it.
-- `how` (optional, written by hand): one or two full sentences on how the passages were marked, for marks that did
+- `how` (optional, written by hand): one or two full sentences, at most 30 words, on how the passages were marked, for marks that did
   not come from one reader of each whole transcript (a search that proposed sentences and a reader that ruled on
   them, say). The overview shows it in place of "A Haiku reader ... read N of M", so it must say who saw what.
 - `read`: the ids a reader returned. An id left out was not read, and the page says so on that transcript.
