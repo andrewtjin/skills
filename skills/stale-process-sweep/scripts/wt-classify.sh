@@ -1,7 +1,7 @@
 #!/bin/bash
-# Usage, from any checkout of the repo: wt-classify.sh <out.tsv> (absolute path), one row per linked worktree
+# Usage, from any checkout of the repo: wt-classify.sh <out.tsv>, one row per linked worktree
 PRIMARY=$(git worktree list --porcelain | awk '/^worktree /{print substr($0,10); exit}')
-OUT="$1"
+OUT=$(realpath -m -- "$1")
 cd "$PRIMARY" || exit 1
 git fetch origin --prune --quiet 2>/dev/null
 MAIN=$(git rev-parse origin/main)

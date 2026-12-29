@@ -27,7 +27,8 @@ The page is a local file. Traces often hold bad model output and project data, s
 ## What `stale-process-sweep` needs
 
 - Windows with PowerShell and Git Bash.
-- For the worktree scripts: a repo with an `origin/main` branch, plus `gh` and Python for the PR lookup.
+- For the worktree scripts: a repo with an `origin/main` branch, plus `gh` for the PR lookup.
 - `bash tests/test_retire_worktrees.sh` from the skill's folder runs its test in Git Bash.
+- For the wait-loop check: WSL. `wsl -- bash tests/test_wsl_stuck_waiters.sh` from the skill's folder runs its test.
 
 It kills processes and deletes files. Read its `SKILL.md` before you run it.
