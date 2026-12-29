@@ -4,6 +4,7 @@ Useful skills for Claude Code.
 
 | Skill | What it does |
 |---|---|
+| [`wsg`](skills/wsg/) | Lists the decisions in this conversation that still wait on your answer, with the context for each, in plain words. `/wsg project` also reads the project's notes and memory. |
 | [`transcripts`](skills/transcripts/) | Turns a set of model traces into one local page: clickable counts, filters, a reader, and a starred sample chosen by reading. `/transcripts highlight X` also marks the passages about X. |
 | [`stale-process-sweep`](skills/stale-process-sweep/) | Finds leftover processes and large TEMP folders on a Windows dev box that runs agent sessions. Kills only provable orphans and asks about the rest. |
 
@@ -15,6 +16,10 @@ Copy a skill's folder into your skills directory:
 git clone https://github.com/andrewtjin/skills.git
 cp -r skills/skills/<name> ~/.claude/skills/
 ```
+
+## What `wsg` needs
+
+- [jstack](https://github.com/andrewtjin/jstack) installed at `~/.jstack`. The skill reads the file of its `/jstack:bro` skill for the voice.
 
 ## What `transcripts` needs
 
