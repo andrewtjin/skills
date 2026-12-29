@@ -1,7 +1,7 @@
 ---
 name: stale-process-sweep
-description: Find and kill dormant processes leaking CPU/RAM on a Windows dev box: orphaned zombies (find /, tail|grep log-watch pipelines), headless Chrome colonies, dead npm trees, stale Claude sessions, TEMP hogs, WSL wait loops that can never end. Kills only provable orphans, asks otherwise. Use when the box feels slow or to free resources. Trigger: /stale-process-sweep
-version: 2.1.0
+description: Find and kill dormant processes leaking CPU/RAM on a Windows dev box: orphaned zombies (find /, tail|grep log-watch pipelines), headless Chrome colonies, dead npm trees, stale Claude sessions, TEMP hogs, WSL wait loops that can never end; optionally compact WSL and Docker virtual disks when the system drive is nearly full. Kills only provable orphans, asks otherwise. Use when the box feels slow, the system drive is nearly full, or to free resources. Trigger: /stale-process-sweep
+version: 2.2.0
 ---
 
 # Stale Process Sweep
@@ -65,19 +65,31 @@ $all | ? { $_.Name -eq 'chrome.exe' -and $_.CommandLine -match 'agent-browser' -
 
 ## 5. TEMP hogs
 
-Size only the candidate dirs (never `du` all of TEMP). Leave `claude\`, `jest`, `pytest-of-*` and `node-compile-cache` alone.
+Size TEMP's children with the §5b robocopy pass (never `du` TEMP). Leave `claude\`, `jest`, `pytest-of-*` and `node-compile-cache` alone, but size `claude\s\*`: a dead session's scratchpad can hold tens of GB of model weights. Report it with its owning session; deleting it is the owner's call.
 - `DiagOutputDir`: WSLg's `msrdc.exe` writes one `.etl` per WSL VM boot, under `RdClientAutoTrace\` (size it with `-Recurse`; the top level is empty). Delete files older than 3 h by `LastWriteTime`. The lasting fix is `guiApplications=false` in `.wslconfig`.
-- VS Installer extractions (`????????.???` lowercase alnum dirs, and large random-named dirs of .NET SDK payloads): they regrow every day or two. Delete them when older than 3 h by *both* creation and write time and no installer (`setup`, `vs_installer`, `msiexec`) is running.
+- VS Installer extractions (`????????.???` lowercase alnum dirs): they regrow daily. Delete them when older than 3 h by *both* creation and write time and no installer (`setup`, `vs_installer`, `msiexec`, `BackgroundDownload`) is running. A large random-named dir of `.vsix` and .NET SDK payloads is that updater's download cache and refills within minutes, so skip it. The lasting fix for both is disabling the scheduled task `\Microsoft\VisualStudio\Updates\BackgroundDownload` (owner's call).
 - Dead `agent-browser-chrome-*` and `puppeteer_dev_chrome_profile-*` profiles: a profile is dead when no `chrome.exe` command line names its **full path**. One that's only minutes old is mid-launch.
 
 **Delete recipe (the classifier blocks regex-looking deletes):** PowerShell computes and prints the safe set using `-like` + `[char]::IsLetterOrDigit` + `-ceq ToLower()`, excluding any name found in another process's command line (exclude `$PID`). Then a single Git-bash `rm -rf` loop over the **literal** names, re-checking `find "$d" -mmin -180 -print -quit` per dir right before each remove. Compute the live set and the delete set in the same pass. A wrong-profile delete once destroyed a live capture. Feed the loop `tr -d '\r' < list` (PowerShell writes CRLF, and `rm -rf` on a path with a trailing `\r` exits 0 as a silent no-op), test `[ -e "$d" ]` after each `rm`, and confirm with fresh system-drive free space and a directory count, never the loop's own counter.
 
-If the disk is nearly full and the repo has many git worktrees, they outweigh TEMP. Run these by their path in this skill's folder, from any checkout of the repo:
+A nearly full disk comes from git worktrees, WSL/Docker disk slack (§5b) or VS Installer dirs piling up in TEMP. If the repo has many git worktrees, they outweigh TEMP. Run these by their path in this skill's folder, from any checkout of the repo:
 - `scripts/wt-classify.sh out.tsv`: per worktree, whether HEAD is in `origin/main`, dirty files and unpushed commits.
 - `scripts/wt-prs.sh prs.tsv`: the PR state of each branch (needs `gh`).
 - `scripts/retire-worktrees.sh list.txt salvage-dir log`: removes the listed worktrees that pass its checks. List only ones with `in_main=yes`, `ahead=0` and no tracked changes, and show the owner the list first. It keeps any worktree that is locked, has submodules, marks files skip-worktree or assume-unchanged, or sends files through a git filter other than LFS (e.g. `nbstripout`). Before removing one it unlinks junctions and symlinks up to 6 levels deep, and afterwards it deletes the local branch. Not salvaged: ignored files, `*.log` files, `__pycache__` and `.mypy_cache` folders, and commits reachable only from the worktree's reflog or `refs/worktree/*`.
 
-Docker's vhdx and `~/.cache/huggingface` are the owner's call.
+`~/.cache/huggingface` is the owner's call.
+
+## 5b. Option when the system drive is tight: compact the WSL and Docker disks
+
+A `.vhdx` grows and never shrinks, so a disk can be tens of GB larger than what it holds.
+1. **Size the drive** per folder, sequentially: `robocopy <dir> C:\__nonexistent_dest__ /L /S /XJ /NJH /NFL /NDL /BYTES /MT:32` (about 100k files/s). Git-bash `du` crawls node_modules for 20+ minutes, and a `Start-Job` throttle loop hung.
+2. **Find the disks and their slack.** Distros: `BasePath` under `HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss\*`, plus `ext4.vhdx`. Docker's data is not there: `AppData\Local\Docker\wsl\disk\docker_data.vhdx`. Slack is the file size minus the used space inside: `wsl -d <distro> -e df -h /`, `wsl -d docker-desktop -e df -h /mnt/docker-desktop-disk`, `docker system df`.
+3. **Owner gates.** `wsl --shutdown` kills other sessions' detached jobs, which outlive their launcher. `ps` the distro, attribute each job by the scratchpad id in its command line, and ask. Quitting Docker Desktop and clicking UAC are the owner's.
+4. **Deletions, optional and before the trim** (they reach the drive only through the compact). `uv cache prune` frees little. `uv cache clean` frees only cache-only bytes (`find ~/.cache/uv -type f -links 1`); the rest is hardlinked into venvs. `docker system prune -f` is safe; compose recreates its containers. `docker volume prune` removes only anonymous volumes. `-a` also deletes unused named DB volumes, and after a container prune it deletes the ones those containers held: owner's call. `image prune -a` drops locally built images.
+5. **Trim**, after the deletions: a second trim on the same mount reports 0 bytes and leaves the newly freed space unreclaimed. A distro: `wsl -d <distro> -u root fstrim -v /`. Docker's disk is mounted without `discard` and its distro has no `fstrim`, so use `wsl -d docker-desktop -e busybox fstrim -v /mnt/docker-desktop-disk`.
+6. **Release the disk.** A distro: `wsl --shutdown`. Docker: `docker desktop stop` alone, no WSL shutdown. Confirm with `[IO.File]::Open($vhdx,'Open','Read','None')`.
+7. **Compact.** Windows Home has no `Optimize-VHD`, so script diskpart: `select vdisk file="<vhdx>"`, `attach vdisk readonly`, `compact vdisk`, `detach vdisk`. Run it with `Start-Process -Verb RunAs -Wait cmd.exe "/c diskpart /s <script> > <log> 2>&1"`, then read the log: the calling shell can report exit 255 even when diskpart succeeded.
+8. **Verify:** vhdx size and system-drive free space before and after. The distro boots with the same `df` used and a venv runs. After `docker desktop start`, the image and volume counts match and a DB volume mounts with its files.
 
 ## 6. Guards
 
@@ -86,12 +98,13 @@ Docker's vhdx and `~/.cache/huggingface` are the owner's call.
 - If the queue or system-drive free space moves mid-sweep, name the cause before claiming it. Use the 5 s delta, and `IOWriteBytesPersec` (same process class) for disk writers (an installer's own log names what it's installing).
 - PowerShell: write `${var}:` inside double quotes. Write scripts to the scratchpad instead of using heredocs.
 - Parallel scouts are fine for read-only work only. The driver re-derives every count and does every kill itself.
+- Never relaunch another session's job. Its owner session does that, and two copies race (two model servers on one GPU).
 - Never search the filesystem recursively and unscoped (`find /`, `Get-ChildItem -Recurse` over a whole code folder). It hangs in node_modules.
 
 ## 7. Report
 
 1. A table of what was killed: class, count, evidence.
-2. Queue length before and after. Don't report a RAM delta you didn't isolate.
+2. Queue length before and after, and system-drive free space before and after when disk was in scope. Don't report a RAM delta you didn't isolate.
 3. **Left alone deliberately**: each live session or owner app, and why.
 4. Prevention rules seen failing this time.
 

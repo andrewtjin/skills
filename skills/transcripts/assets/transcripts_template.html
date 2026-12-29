@@ -259,11 +259,10 @@ details.tx pre{margin:0;padding:10px 12px;white-space:pre-wrap;word-break:break-
     var H = D.hl, hb = document.getElementById("browse-hl"), ho = document.getElementById("ov-hl");
     ho.hidden = false;
     // H.how replaces the sentence on who read what, for marks that did not come from one reader of each whole transcript.
-    ho.textContent = "Passages relevant to “" + H.topic + "” are highlighted. " + (H.how ? H.how + " Marked: passages in " + n0(H.marked) + " of " + n0(R.length) + " " + UNIT + "s" :
-      "A " + (H.model || "model") + " reader that saw only the text, with no scores, labels or notes, read " + n0(H.read) + " of " + n0(R.length) + " " + UNIT + "s and marked passages in " + n0(H.marked)) +
-      ". Passages marked in the text, wherever their words appear: " + n0(H.found) +
-      (H.lost ? ". Quoted by the reader but not found word for word, so listed without a mark: " + n0(H.lost) + "." : ".") +
-      (H.ruled ? " A " + (H.how ? "" : "second ") + "reader ruled out " + n0(H.ruled) + " more passages as not the topic after all. They are listed above the text without a mark." : "");
+    ho.textContent = "Passages relevant to “" + H.topic + "” are highlighted. " + (H.how ? H.how + " Marked: " + n0(H.found) + " passages in " + n0(H.marked) + " of " + n0(R.length) + " " + UNIT + "s." :
+      "A " + (H.model || "model") + " reader that saw only the text read " + n0(H.read) + " of " + n0(R.length) + " " + UNIT + "s and marked " + n0(H.found) + " passages in " + n0(H.marked) + ".") +
+      (H.lost ? " Not found word for word, so listed without a mark: " + n0(H.lost) + "." : "") +
+      (H.ruled ? " A " + (H.how ? "" : "second ") + "reader ruled out " + n0(H.ruled) + " more, listed without a mark." : "");
     if (H.marked) { hb.hidden = false; hb.textContent = "Read the " + n0(H.marked) + " with marked passages →"; }
   }
   function inWhere(r, w) { return w.every(function (x) { return vi(r, x[0]) === x[1]; }); }
